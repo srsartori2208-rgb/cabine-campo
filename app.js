@@ -1,7 +1,7 @@
 /* Cabine — app de apontamento de operações agrícolas (validação) */
 "use strict";
 {
-const VERSAO="0.2.3";
+const VERSAO="0.2.4";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(n,d=0)=>(+n||0).toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -62,16 +62,27 @@ map.fitBounds(L.featureGroup(Object.values(POL)).getBounds(),{padding:[20,20]});
 const ocoIcon=L.divIcon({className:"oc",iconSize:[28,26],iconAnchor:[14,24],html:'<svg viewBox="0 0 26 24" width="28" height="26"><path d="M13 2L25 22H1Z" fill="#f59e0b" stroke="#111" stroke-width="1.5"/><path d="M13 9v6M13 18v.5" stroke="#111" stroke-width="2.2" stroke-linecap="round"/></svg>'});
 const pinOco=o=>L.marker([o.lat,o.lng],{icon:ocoIcon}).addTo(map).bindTooltip(`${o.tipo} · ${dh(o.t)}`.replace(/[<>&]/g,""),{direction:"top"});
 OCO.forEach(pinOco);
-let eu=null,seguir=true,zoomProx=false;
-function marcaEu(lat,lng,head,cor){
+const ZOOM_EST={Trabalhando:18,Manobra:18,Deslocamento:16};
+let eu=null,seguir=true,zoomProx=false,auto=false,alvoZ=null,alvoDesde=0;
+function marcaEu(lat,lng,head,cor,est){
   const html=`<svg viewBox="-26 -26 52 52" width="52" height="52"><g transform="rotate(${head||0})"><path d="M0-22L16 19L0 10L-16 19Z" fill="rgba(0,0,0,.35)" transform="translate(1.5 2)"/><path d="M0-22L16 19L0 10L-16 19Z" fill="${cor}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></g></svg>`;
   if(!eu)eu=L.marker([lat,lng],{icon:L.divIcon({className:"eu",iconSize:[52,52],iconAnchor:[26,26],html}),interactive:false,zIndexOffset:1000}).addTo(map);
   else{eu.setLatLng([lat,lng]);const el=eu.getElement();if(el)el.innerHTML=html}
-  if(zoomProx){zoomProx=false;seguir=true;map.setView([lat,lng],17);return}
-  if(seguir){const p=map.latLngToContainerPoint([lat,lng]),z=map.getSize();if(p.x<80||p.y<80||p.x>z.x-80||p.y>z.y-80||map.getZoom()<16)map.setView([lat,lng],Math.max(map.getZoom(),17))}
+  if(zoomProx){zoomProx=false;seguir=true;alvoZ=null;moverAuto(()=>map.setView([lat,lng],ZOOM_EST[est]||17));return}
+  if(!seguir)return;
+  /* zoom automático pelo estado: perto trabalhando, longe em deslocamento (muda só depois de 5 s no mesmo estado) */
+  const z=ZOOM_EST[est];const t=performance.now();
+  if(z!==alvoZ){alvoZ=z;alvoDesde=t}
+  const zAgora=map.getZoom();
+  if(z&&z!==zAgora&&t-alvoDesde>5000){moverAuto(()=>map.setView([lat,lng],z,{animate:true}));return}
+  const p=map.latLngToContainerPoint([lat,lng]),c=map.getSize().divideBy(2);
+  if(p.distanceTo(c)>12)moverAuto(()=>map.panTo([lat,lng],{animate:true,duration:.8,easeLinearity:1}));
 }
-map.on("dragstart",()=>{seguir=false;$("bCentro").textContent="Seguir trator"});
-$("bCentro").onclick=()=>{seguir=true;$("bCentro").textContent="Centralizar";if(fix)map.setView([fix.lat,fix.lng],17)};
+/* movimentos feitos pelo app não desligam o "seguir"; os do operador desligam */
+function moverAuto(f){auto=true;f();clearTimeout(moverAuto.t);moverAuto.t=setTimeout(()=>auto=false,1200)}
+function pararSeguir(){if(auto)return;seguir=false;$("bCentro").textContent="Seguir trator"}
+map.on("dragstart",pararSeguir);map.on("zoomstart",pararSeguir);
+$("bCentro").onclick=()=>{seguir=true;$("bCentro").textContent="Centralizar";alvoZ=null;if(fix)moverAuto(()=>map.setView([fix.lat,fix.lng],(S&&ZOOM_EST[S.estado])||17))};
 
 /* ---------- geometria ---------- */
 function dentro(lat,lng,c){let ins=false;for(let i=0,j=c.length-1;i<c.length;j=i++){const[yi,xi]=c[i],[yj,xj]=c[j];if((yi>lat)!==(yj>lat)&&lng<(xj-xi)*(lat-yi)/(yj-yi)+xi)ins=!ins}return ins}
@@ -88,7 +99,7 @@ function novoFix(lat,lng,acc,vel,head,t){
   if(ant){const d=metros([ant.lat,ant.lng],[lat,lng]),dt=(t-ant.t)/1000;if(dt>0){if(v==null||isNaN(v))v=d/dt;if((h==null||isNaN(h))&&d>1.5)h=Math.atan2((lng-ant.lng)*Math.cos(lat*Math.PI/180),lat-ant.lat)*180/Math.PI}}
   if(h==null||isNaN(h))h=fix?fix.head:0;
   fix={lat,lng,acc,vel:(v||0)*3.6,head:h,t,dtFix:ant?t-ant.t:1000};ant={lat,lng,t};
-  const est=S?S.estado:"Trabalhando";marcaEu(lat,lng,h,COR_EST[est]||"#1a73e8");
+  const est=S?S.estado:null;marcaEu(lat,lng,h,COR_EST[est]||"#1a73e8",est);
   if(!S)$("iniQ").textContent=(quadraEm(lat,lng)?"Você está na quadra "+quadraEm(lat,lng).id:"Fora das quadras")+` · GPS ±${Math.round(acc)} m`;
 }
 function iniciarGPS(){
