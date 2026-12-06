@@ -62,7 +62,7 @@ input,select{min-height:52px;border-radius:12px;border:1px solid var(--ln);backg
 .acoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .big{min-height:92px;border-radius:16px;font-size:21px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 .big.on{background:var(--red);border-color:var(--red)}.big.warn{background:var(--amb);color:#1a1300;border-color:var(--amb)}
-.big.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}#bVoz.on{background:var(--blu);border-color:var(--blu)}
+.big.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #bCarga{min-height:64px;font-size:19px}
 
 /* folhas (diálogos) */
@@ -115,8 +115,7 @@ input,select{min-height:52px;border-radius:12px;border:1px solid var(--ln);backg
       <div class="acoes">
         <button class="big" id="bPau"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span>Pausar</span></button>
         <button class="big warn" id="bOco"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L22 20H2ZM12 9v5M12 17v.5"/></svg><span>Ocorrência</span></button>
-        <button class="big" id="bVoz"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Falar</span></button>
-        <button class="big pri" id="bFim"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg><span>Finalizar</span></button>
+        <button class="big pri" id="bFim" style="grid-column:1/-1"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg><span>Finalizar</span></button>
       </div>
       <button id="bCarga" hidden>Carreta cheia (+1 carga)</button>
       <div class="met" id="met"></div>

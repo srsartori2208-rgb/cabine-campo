@@ -1,7 +1,7 @@
 /* Cabine — app de apontamento de operações agrícolas (validação) */
 "use strict";
 {
-const VERSAO="0.2.2";
+const VERSAO="0.2.3";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(n,d=0)=>(+n||0).toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -317,32 +317,11 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 
 /* ---------- voz ---------- */
 function falar(t){try{const s=speechSynthesis;const u=new SpeechSynthesisUtterance(t);u.lang="pt-BR";s.cancel();s.speak(u)}catch(e){}}
-function ouvir(){
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){toast("Comando de voz indisponível neste aparelho. Use os botões.");return}
-  const r=new SR();r.lang="pt-BR";r.interimResults=false;$("bVoz").classList.add("on");toast("Ouvindo…");
-  r.onresult=e=>{const t=e.results[0][0].transcript.toLowerCase();toast("“"+t+"”");comando(t)};
-  r.onerror=e=>toast(e.error==="network"?"Comando de voz precisa de internet. Use os botões.":"Não entendi. Tente de novo ou use os botões.");
-  r.onend=()=>$("bVoz").classList.remove("on");
-  try{r.start()}catch(e){$("bVoz").classList.remove("on")}
-}
-function comando(t){
-  if(/ocorr|praga|doen|greening|falha|morta|vazament|cerca/.test(t)){const p=/praga|doen|greening|lagart|[aá]caro/.test(t)?TIPOS[0][0]:/falha|morta/.test(t)?TIPOS[1][0]:/vazament|irriga/.test(t)?TIPOS[2][0]:/cerca|estrada/.test(t)?TIPOS[3][0]:null;ocorrencia(p);return}
-  if(/finaliz|termin|encerr/.test(t)){finalizar();return}
-  if(/retom|volt|continu/.test(t)&&S.pausaOp){retomar();return}
-  if(/carga|carreta cheia/.test(t)&&S.op==="colh"){maisCarga();return}
-  const i=/abastec|diesel|combust/.test(t)?0:/espera|calda|caminh/.test(t)?1:/quebr|manuten|defeito/.test(t)?2:/chuv|vento/.test(t)?3:/refei|almo|janta|caf/.test(t)?4:-1;
-  if(i>=0){const m=MOTIVOS[i][0];if(S.estado==="Parado"&&!S.pausaOp){S.parMot=m}else{if(S.estado==="Parado")fecharParada();S.pausaOp=true;S.parMot=m;mudaEstado("Parado")}salvarS();render();falar("Parada: "+m);return}
-  if(/paus|par/.test(t)){pedirMotivo(false);return}
-  toast("Comando não reconhecido: “"+t+"”");
-}
-
 /* ---------- botões ---------- */
 function retomar(){fecharParada();S.pausaOp=false;mudaEstado(S.estMov||"Trabalhando");salvarS();render();falar("Retomando")}
 function maisCarga(){S.cargas++;if(S.qAtual||S.ultQ)porQ(S.qAtual||S.ultQ).cargas++;salvarS();render();toast("Carga "+S.cargas+" registrada");falar("Carga "+S.cargas)}
 $("bPau").onclick=()=>{if(S.pausaOp)retomar();else pedirMotivo(false)};
 $("bOco").onclick=()=>ocorrencia(null);
-$("bVoz").onclick=ouvir;
 $("bFim").onclick=finalizar;
 $("bCarga").onclick=maisCarga;
 
@@ -381,5 +360,5 @@ if(S){telaOp();iniciarGPS();manterTela();toast("Operação retomada")}else{telaI
 pintaSinc();sinc();
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").then(r=>{r.addEventListener("updatefound",()=>{const w=r.installing;w&&w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller)toast("Nova versão baixada. Ela abre na próxima vez que o app for aberto.")})})}).catch(()=>{});
 /* para testes automatizados */
-window.__cab={get S(){return S},get FILA(){return FILA},passo,comando,map,get seguir(){return seguir}};
+window.__cab={get S(){return S},get FILA(){return FILA},passo,map,get seguir(){return seguir}};
 }

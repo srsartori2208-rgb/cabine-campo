@@ -31,7 +31,6 @@ Recomendações para a cabine:
    - **Pausar:** escolha o motivo. O tempo conta como parada até tocar em **Retomar**.
    - **Parada automática:** se o trator ficar parado por mais de 2 minutos, aparece "Por que parou?".
    - **Ocorrência:** escolha o tipo e, se quiser, tire uma foto e escreva uma observação. A ocorrência fica marcada no mapa.
-   - **Falar:** comandos de voz como "parada abastecimento", "pausa refeição", "retomar", "ocorrência greening", "carreta cheia" e "finalizar". O comando de voz precisa de internet no Android.
    - **Carreta cheia (+1 carga):** só aparece no carregamento de colheita.
 3. **Finalizar:** confira o resumo, marque as quadras que devem receber o lançamento e toque em **Lançar e encerrar**. Uma quadra desmarcada, por onde o trator só passou, conta como deslocamento.
 
