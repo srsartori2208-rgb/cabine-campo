@@ -30,6 +30,8 @@ Recomendações para a cabine:
 2. **Durante a operação**, o app mostra a quadra atual, o estado (Trabalhando, Manobra, Deslocamento, Parado ou Sem GPS) e as horas.
    - **Pausar:** escolha o motivo. O tempo conta como parada até tocar em **Retomar**.
    - **Parada automática:** se o trator ficar parado por mais de 2 minutos, aparece "Por que parou?".
+   - **Alarmes (som e tela vermelha):** parada sem motivo por mais de 3 minutos (bipe a cada 30 s, até informar o motivo) e parada mais longa que o limite (15 min; 60 min na refeição), com o botão **Ciente**, que silencia por 5 minutos. Os limites ficam em **Ajustes**, e cada lançamento leva o número de alertas.
+   - **Trajeto:** enquanto o estado é Trabalhando, o mapa pinta a faixa trabalhada com a largura da entrelinha. Ao lançar, o trajeto vai para a aba **Trajetos** da planilha, com um arquivo KML no Drive (pasta "Cabine - trajetos") que abre no Google Earth.
    - **Ocorrência:** escolha o tipo e, se quiser, tire uma foto e escreva uma observação. A ocorrência fica marcada no mapa.
    - **Carreta cheia (+1 carga):** só aparece no carregamento de colheita.
 3. **Finalizar:** confira o resumo, marque as quadras que devem receber o lançamento e toque em **Lançar e encerrar**. Uma quadra desmarcada, por onde o trator só passou, conta como deslocamento.

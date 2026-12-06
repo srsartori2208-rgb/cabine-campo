@@ -65,6 +65,12 @@ input,select{min-height:52px;border-radius:12px;border:1px solid var(--ln);backg
 .big.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #bCarga{min-height:64px;font-size:19px}
 
+/* alarme */
+#alerta{display:flex;align-items:center;gap:10px;background:#b91c1c;color:#fff;border-radius:16px;padding:12px 14px;font-size:20px;font-weight:800;animation:pisca 1s steps(2,start) infinite}
+#alerta span{flex:1}#alerta button{background:#fff;color:#b91c1c;border-color:#fff;min-height:56px;font-size:18px}
+body.alarme #mapa::after{content:"";position:absolute;inset:0;z-index:999;pointer-events:none;border:10px solid #dc2626;animation:borda 1s steps(2,start) infinite}
+@keyframes borda{50%{border-color:rgba(220,38,38,.25)}}
+@keyframes pisca{50%{background:#7f1d1d}}
 /* folhas (diálogos) */
 #veu{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
 #folha{width:min(760px,100%);max-height:92%;overflow:auto;background:var(--pan);border-radius:22px 22px 0 0;padding:18px 16px max(18px,env(safe-area-inset-bottom))}
@@ -107,6 +113,7 @@ input,select{min-height:52px;border-radius:12px;border:1px solid var(--ln);backg
 
     <!-- operação em andamento -->
     <section id="telaOp" hidden style="display:flex;flex-direction:column;gap:10px">
+      <div id="alerta" role="alert" hidden><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L22 20H2ZM12 9v5M12 17v.5"/></svg><span></span><button>Informar motivo</button></div>
       <div class="status" id="stBox">
         <div class="q" id="sQ">—</div>
         <div class="op" id="sOp"></div>

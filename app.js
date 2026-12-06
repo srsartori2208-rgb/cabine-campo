@@ -1,7 +1,7 @@
 /* Cabine — app de apontamento de operações agrícolas (validação) */
 "use strict";
 {
-const VERSAO="0.2.4";
+const VERSAO="0.3.0";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(n,d=0)=>(+n||0).toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -36,7 +36,7 @@ const VEL_MIN=0.7;      /* km/h abaixo disso conta como parado */
 /* ---------- armazenamento ---------- */
 const ler=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const gravar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
-let CFG=Object.assign({operador:"",maquinas:"P-01 Pulverizador, R-01 Roçadeira, D-01 Podadora, C-01 Carreta de colheita, T-01 Trator de apoio",url:"",sim:false,simQ:"T01",simFator:10,faixa:5,vazao:1800,capCx:610,dispositivo:"tablet-"+uid().slice(-4)},ler("cab-cfg",{}));
+let CFG=Object.assign({operador:"",maquinas:"P-01 Pulverizador, R-01 Roçadeira, D-01 Podadora, C-01 Carreta de colheita, T-01 Trator de apoio",url:"",sim:false,simQ:"T01",simFator:10,faixa:5,limPar:15,limRef:60,vazao:1800,capCx:610,dispositivo:"tablet-"+uid().slice(-4)},ler("cab-cfg",{}));
 if(!CFG.faixaRev){if(CFG.faixa===7)CFG.faixa=5;CFG.faixaRev=1;try{localStorage.setItem("cab-cfg",JSON.stringify(CFG))}catch(e){}}
 /* pré-visualização dentro de outra página (ex.: Claude): sem GPS real, liga a simulação */
 const PREVIEW=(()=>{try{return window.top!==window}catch(e){return true}})();
@@ -137,12 +137,44 @@ function iniciarSim(){
   },1000);
 }
 
+/* ---------- trajeto trabalhado: faixa pintada no mapa e enviada no lançamento ---------- */
+let TRAJ=ler("cab-traj",[]),trajAtivo=false,trajLinha=null,trajSalvo=0;
+const trajLayer=L.layerGroup().addTo(map);
+const corOp=()=>S&&OPS[S.op]?OPS[S.op].cor:"#22d3ee";
+function larguraPx(){const c=map.getCenter(),mpp=156543.03*Math.cos(c.lat*Math.PI/180)/2**map.getZoom();return Math.max(3,(CFG.faixa||5)/mpp)}
+function linhaTraj(pts){return L.polyline(pts,{color:corOp(),weight:larguraPx(),opacity:.45,lineCap:"butt",lineJoin:"round",interactive:false}).addTo(trajLayer)}
+function trajPonto(prev,pt){
+  const r=p=>[+p[0].toFixed(6),+p[1].toFixed(6)];
+  if(!trajAtivo||!TRAJ.length){const seg=prev?[r(prev),r(pt)]:[r(pt)];TRAJ.push(seg);trajLinha=linhaTraj(seg);trajAtivo=true}
+  else{const seg=TRAJ[TRAJ.length-1];if(metros(seg[seg.length-1],pt)>=4){seg.push(r(pt));trajLinha.addLatLng(pt)}}
+  salvarTraj(false);
+}
+function salvarTraj(ja){const t=Date.now();if(ja||t-trajSalvo>15000){trajSalvo=t;if(!gravar("cab-traj",TRAJ)){/* sem espaço: guarda só os trechos mais novos */TRAJ=TRAJ.slice(-50);gravar("cab-traj",TRAJ)}}}
+function redesenharTraj(){trajLayer.clearLayers();TRAJ.forEach(seg=>linhaTraj(seg));trajLinha=null;trajAtivo=false}
+map.on("zoomend",()=>{const w=larguraPx();trajLayer.eachLayer(l=>l.setStyle({weight:w}))});
+/* simplifica cada trecho (Douglas-Peucker, tolerância 1 m) para enviar menos pontos */
+function simplificar(pts,tol){
+  if(pts.length<3)return pts;const lat0=pts[0][0],kx=111320*Math.cos(lat0*Math.PI/180),ky=110540;
+  const P=pts.map(p=>[(p[1]-pts[0][1])*kx,(p[0]-lat0)*ky]),keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;
+  const pilha=[[0,pts.length-1]];
+  while(pilha.length){const[a,b]=pilha.pop();let mx=0,ix=-1;const[ax,ay]=P[a],[bx,by]=P[b],dx=bx-ax,dy=by-ay,l=Math.hypot(dx,dy)||1;
+    for(let i=a+1;i<b;i++){const dd=Math.abs(dy*P[i][0]-dx*P[i][1]+bx*ay-by*ax)/l;if(dd>mx){mx=dd;ix=i}}
+    if(mx>tol){keep[ix]=1;pilha.push([a,ix],[ix,b])}}
+  return pts.filter((_,i)=>keep[i]);
+}
+function enviarTraj(fimT){
+  const segs=TRAJ.filter(s=>s.length>1).map(s=>simplificar(s,1));if(!segs.length)return;
+  let dist=0;segs.forEach(s=>{for(let i=1;i<s.length;i++)dist+=metros(s[i-1],s[i])});
+  enfileirar("trajeto",{id:S.id+"-traj",sessao:S.id,maquina:S.maq,operacao:OPS[S.op].nome,operador:S.operador,inicio:new Date(S.ini).toISOString(),fim:new Date(fimT).toISOString(),
+    faixa_m:CFG.faixa||5,cor:OPS[S.op].cor,trechos:segs.length,pontos:segs.reduce((a,s)=>a+s.length,0),dist_km:+(dist/1000).toFixed(2),segs,dispositivo:CFG.dispositivo,simulado:!!CFG.sim});
+}
+
 /* ---------- operação ---------- */
 function novaSessao(maq,op){
   S={id:uid(),maq:maq.id,maqNome:maq.nome,op,operador:CFG.operador,ini:agora(),ult:agora(),estado:"Sem GPS",desde:agora(),
     hT:0,hM:0,hD:0,hP:0,hS:0,paradas:{},parAtual:0,parMot:null,pausaOp:false,adiado:false,parqTmp:0,estMov:"Trabalhando",
     dist:0,area:0,cargas:0,porQ:{},qAtual:null,ultQ:null,ocos:0,lancado:false,lastPos:null};
-  salvarS();
+  TRAJ=[];trajAtivo=false;trajLayer.clearLayers();salvarTraj(true);salvarS();
 }
 const porQ=id=>S.porQ[id]||(S.porQ[id]={hT:0,hM:0,hP:0,area:0,dist:0,paradas:{},cargas:0,ocos:0,ini:agora(),fim:agora()});
 function addParada(seg){const qid=S.qAtual||S.ultQ;S.hP+=seg;S.parAtual+=seg;if(qid){porQ(qid).hP+=seg}}
@@ -160,7 +192,7 @@ function passo(){
   if(S.pausaOp){mudaEstado("Parado");addParada(dt);return fim()}
   if(!ok){mudaEstado("Sem GPS");S.hS+=dt;return fim()}
   const q=quadraEm(fix.lat,fix.lng);S.qAtual=q?q.id:null;if(q){S.ultQ=q.id;porQ(q.id).fim=t}
-  const d=S.lastPos?metros(S.lastPos,[fix.lat,fix.lng]):0;S.lastPos=[fix.lat,fix.lng];
+  const prev=S.lastPos,d=prev?metros(prev,[fix.lat,fix.lng]):0;S.lastPos=[fix.lat,fix.lng];
   if(fix.vel<VEL_MIN){
     if(S.estado==="Parado"){addParada(dt);return fim()}
     S.parqTmp+=dt;
@@ -175,7 +207,7 @@ function passo(){
   const curva=rumo.some(r=>ang(r.h,fix.head)>60);
   let e="Deslocamento";
   if(q){e=curva&&distBorda(fix.lat,fix.lng,q.c)<30?"Manobra":"Trabalhando"}
-  S.estMov=e;mudaEstado(e);contaMov(e,dt,d,q);fim();
+  S.estMov=e;mudaEstado(e);contaMov(e,dt,d,q);if(e==="Trabalhando")trajPonto(prev,[fix.lat,fix.lng]);else trajAtivo=false;fim();
 }
 function contaMov(e,dt,d,q){
   if(e==="Trabalhando"){S.hT+=dt;S.dist+=d;const a=d*(CFG.faixa||5)/1e4;S.area+=a;if(q){const p=porQ(q.id);p.hT+=dt;p.area+=a;p.dist+=d}}
@@ -201,7 +233,7 @@ $("bIni").onclick=()=>{
   if(!CFG.operador){$("iErr").textContent="Digite o nome do operador.";$("iOper").focus();return}
   if(!escMaq){$("iErr").textContent="Escolha a máquina.";return}
   if(!escOp){$("iErr").textContent="Escolha a operação.";return}
-  novaSessao(maquinas().find(m=>m.id===escMaq),escOp);telaOp();iniciarGPS();manterTela();falar(OPS[escOp].nome+" iniciada");
+  novaSessao(maquinas().find(m=>m.id===escMaq),escOp);telaOp();iniciarGPS();manterTela();
 };
 function telaOp(){zoomProx=true;$("telaIni").hidden=true;$("telaOp").hidden=false;$("bCarga").hidden=S.op!=="colh";render()}
 function render(){
@@ -218,8 +250,36 @@ function render(){
   $("met").innerHTML=V.map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join("");
   const p=$("bPau");p.querySelector("span").textContent=S.pausaOp?"Retomar":"Pausar";p.classList.toggle("on",S.pausaOp);
   if(S.estado==="Parado"&&!S.pausaOp&&!S.parMot&&!S.adiado&&!folha)pedirMotivo(true);
+  alarmes();
   if(folha==="auto"&&S.estado!=="Parado")fecharFolha();
 }
+
+/* ---------- alarmes: som e faixa vermelha ---------- */
+const SEM_MOTIVO_MIN=3;
+let somCtx=null,ultBipe=-Infinity;
+document.addEventListener("pointerdown",()=>{try{if(!somCtx)somCtx=new (window.AudioContext||window.webkitAudioContext)();if(somCtx.state==="suspended")somCtx.resume()}catch(e){}},{passive:true});
+function bipe(){try{if(!somCtx)return;const t=somCtx.currentTime;[0,.35,.7].forEach(d=>{const o=somCtx.createOscillator(),g=somCtx.createGain();o.type="square";o.frequency.value=1150;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.5,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.25);o.connect(g).connect(somCtx.destination);o.start(t+d);o.stop(t+d+.27)})}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate([300,150,300,150,300])}catch(e){}}
+function alarmes(){
+  const el=$("alerta");let a=null;
+  if(S&&S.estado==="Parado"){
+    const min=S.parAtual/60;
+    if(!S.parMot&&min>=SEM_MOTIVO_MIN)a={tipo:"motivo",txt:`Parada sem motivo há ${Math.floor(min)} min`,btn:"Informar motivo",cada:30};
+    else if(S.parMot){const lim=S.parMot==="Refeição"?CFG.limRef:CFG.limPar;
+      if(min>=lim&&!(S.silencio&&agora()<S.silencio))a={tipo:"longa",txt:`Parado há ${Math.floor(min)} min · ${S.parMot} (limite ${lim} min)`,btn:"Ciente",cada:60}}
+  }
+  document.body.classList.toggle("alarme",!!a);
+  if(!a){el.hidden=true;ultBipe=-Infinity;S&&(S.alarmeAtivo=false);return}
+  if(el.dataset.t!==a.tipo){el.dataset.t=a.tipo;el.querySelector("button").textContent=a.btn}
+  el.querySelector("span").textContent=a.txt;el.hidden=false;
+  if(!S.alarmeAtivo){S.alarmeAtivo=true;S.alertas=(S.alertas||0)+1}
+  const t=performance.now();if(t-ultBipe>a.cada*1000){ultBipe=t;bipe()}
+}
+$("alerta").querySelector("button").onclick=()=>{
+  if(!S)return;
+  if($("alerta").dataset.t==="motivo"){S.adiado=false;pedirMotivo(true)}
+  else{S.silencio=agora()+5*60*1000;salvarS();alarmes()}
+};
 
 /* ---------- folhas ---------- */
 let folha=null,fotoTmp=null;
@@ -231,7 +291,7 @@ function pedirMotivo(auto){
   <div class="cg">${MOTIVOS.map(([t,d],i)=>`<button class="cb" data-i="${i}">${ico(d)}<span>${t}</span></button>`).join("")}</div>
   <div class="cr"><button id="fDep">${auto?"Responder depois":"Cancelar"}</button><span></span></div>`);
   $("folha").querySelectorAll(".cb").forEach(b=>b.onclick=()=>{const m=MOTIVOS[+b.dataset.i][0];
-    if(auto){S.parMot=m;falar("Parada: "+m)}else{if(S.estado==="Parado")fecharParada();S.pausaOp=true;S.parMot=m;mudaEstado("Parado");falar("Pausa: "+m)}
+    if(auto){S.parMot=m}else{if(S.estado==="Parado")fecharParada();S.pausaOp=true;S.parMot=m;mudaEstado("Parado")}
     salvarS();fecharFolha();render()});
   $("fDep").onclick=()=>{if(auto){S.adiado=true;salvarS()}fecharFolha()};
 }
@@ -251,7 +311,7 @@ function ocorrencia(pre){
     const o={id:uid(),t:agora(),quadra:S.qAtual||S.ultQ||"",maquina:S.maq,operacao:OPS[S.op].nome,operador:S.operador,tipo,lat:+fix.lat.toFixed(7),lng:+fix.lng.toFixed(7),precisao_m:Math.round(fix.acc),obs:$("fObs").value.trim(),dispositivo:CFG.dispositivo,sessao:S.id};
     OCO.unshift({t:o.t,tipo,lat:o.lat,lng:o.lng});OCO=OCO.slice(0,300);gravar("cab-oco",OCO);pinOco(o);
     enfileirar("ocorrencia",{...o,foto:fotoTmp||""});S.ocos++;if(S.qAtual)porQ(S.qAtual).ocos++;salvarS();
-    fecharFolha();toast("Ocorrência registrada: "+tipo);falar("Ocorrência registrada");
+    fecharFolha();toast("Ocorrência registrada: "+tipo);
   };
 }
 function finalizar(){
@@ -270,7 +330,7 @@ function finalizar(){
   $("fQs").querySelectorAll(".cb").forEach(b=>b.onclick=()=>{marc[b.dataset.q]=!marc[b.dataset.q];b.setAttribute("aria-pressed",marc[b.dataset.q]);$("fErr").textContent=""});
   $("fVol").onclick=fecharFolha;
   $("fLan").onclick=()=>{const sel=Object.keys(marc).filter(k=>marc[k]);if(qs.length&&!sel.length){$("fErr").textContent="Marque pelo menos uma quadra.";return}
-    lancar(sel);fecharFolha();pararGPS();soltarTela();S=null;salvarS();escMaq=escOp=null;telaIni();toast("Operação lançada. Bom trabalho.");falar("Operação lançada")};
+    lancar(sel);TRAJ=[];trajAtivo=false;trajLayer.clearLayers();salvarTraj(true);fecharFolha();pararGPS();soltarTela();S=null;salvarS();escMaq=escOp=null;telaIni();toast("Operação lançada. Bom trabalho.")};
 }
 function lancar(sel){
   fecharParada();const fimT=agora();const todas=Object.entries(S.porQ).filter(([,p])=>p.hT+p.hM+p.hP>30);let qs=todas.filter(([k])=>!sel||sel.includes(k));
@@ -285,9 +345,10 @@ function lancar(sel){
       inicio:new Date(p.ini).toISOString(),fim:new Date(qid?p.fim:fimT).toISOString(),
       h_trabalho_s:Math.round(p.hT),h_manobra_s:Math.round(p.hM),h_paradas_s:Math.round(p.hP+extraP),h_deslocamento_s:qid===maior[0]?Math.round(S.hD+foraMov):0,
       area_ha:+p.area.toFixed(3),calda_l:S.op==="pulv"?Math.round(p.area*(CFG.vazao||1800)):"",cargas:S.op==="colh"&&qid===maior[0]?S.cargas:"",caixas:S.op==="colh"&&qid===maior[0]?S.cargas*(CFG.capCx||610):"",
-      paradas:Object.entries(par).filter(([,s])=>s>0).map(([k,s])=>k+" "+hh(s)).join("; "),ocorrencias:p.ocos||0,faixa_m:CFG.faixa||5,dispositivo:CFG.dispositivo,simulado:!!CFG.sim,versao:VERSAO};
+      paradas:Object.entries(par).filter(([,s])=>s>0).map(([k,s])=>k+" "+hh(s)).join("; "),ocorrencias:p.ocos||0,alertas:qid===maior[0]?(S.alertas||0):0,faixa_m:CFG.faixa||5,dispositivo:CFG.dispositivo,simulado:!!CFG.sim,versao:VERSAO};
     enfileirar("lancamento",r);HIST.unshift({...r,fim:Date.parse(r.fim),enviado:false});
   });
+  enviarTraj(fimT);
   HIST=HIST.slice(0,50);gravar("cab-hist",HIST);
 }
 
@@ -327,10 +388,9 @@ function soltarTela(){try{trava&&trava.release()}catch(e){}trava=null}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(S)manterTela();passo()}});
 
 /* ---------- voz ---------- */
-function falar(t){try{const s=speechSynthesis;const u=new SpeechSynthesisUtterance(t);u.lang="pt-BR";s.cancel();s.speak(u)}catch(e){}}
 /* ---------- botões ---------- */
-function retomar(){fecharParada();S.pausaOp=false;mudaEstado(S.estMov||"Trabalhando");salvarS();render();falar("Retomando")}
-function maisCarga(){S.cargas++;if(S.qAtual||S.ultQ)porQ(S.qAtual||S.ultQ).cargas++;salvarS();render();toast("Carga "+S.cargas+" registrada");falar("Carga "+S.cargas)}
+function retomar(){fecharParada();S.pausaOp=false;mudaEstado(S.estMov||"Trabalhando");salvarS();render()}
+function maisCarga(){S.cargas++;if(S.qAtual||S.ultQ)porQ(S.qAtual||S.ultQ).cargas++;salvarS();render();toast("Carga "+S.cargas+" registrada")}
 $("bPau").onclick=()=>{if(S.pausaOp)retomar();else pedirMotivo(false)};
 $("bOco").onclick=()=>ocorrencia(null);
 $("bFim").onclick=finalizar;
@@ -344,6 +404,7 @@ $("bCfg").onclick=()=>{
   <div class="grade"><div><div class="lbl">Faixa de trabalho (m)</div><input id="cFx" inputmode="decimal" value="${CFG.faixa}"></div><div><div class="lbl">Vazão de calda (L/ha)</div><input id="cVz" inputmode="decimal" value="${CFG.vazao}"></div>
   <div><div class="lbl">Caixas por carga</div><input id="cCx" inputmode="decimal" value="${CFG.capCx}"></div><div><div class="lbl">Modo simulação de GPS</div><select id="cSim"><option value="0">Desligado (GPS real)</option><option value="1" ${CFG.sim?"selected":""}>Ligado (teste no escritório)</option></select></div>
   <div><div class="lbl">Quadra simulada</div><select id="cSq">${QUADRAS.map(q=>`<option ${q.id===CFG.simQ?"selected":""}>${q.id}</option>`).join("")}</select></div><div><div class="lbl">Velocidade da simulação</div><select id="cSf">${[1,10,60].map(v=>`<option value="${v}" ${v==CFG.simFator?"selected":""}>${v}×</option>`).join("")}</select></div></div>
+  <div class="grade"><div><div class="lbl">Alarme de parada longa (min)</div><input id="cLp" inputmode="numeric" value="${CFG.limPar}"></div><div><div class="lbl">Alarme na refeição (min)</div><input id="cLr" inputmode="numeric" value="${CFG.limRef}"></div></div>
   <div class="erro" id="cMsg"></div>
   <div class="cr"><button id="cTes">Testar envio</button><button id="cCsv">Baixar lançamentos (CSV)</button></div>
   <div class="cr"><button id="cCan">Fechar</button><button class="prim" id="cSal">Salvar</button></div>`);
@@ -352,7 +413,7 @@ $("bCfg").onclick=()=>{
     const n=v=>parseFloat(String(v).replace(",","."));const u=$("cUrl").value.trim();
     if(u&&!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(u)){$("cMsg").textContent="O endereço deve começar com https://script.google.com/macros/s/ e terminar com /exec";return}
     const simAntes=CFG.sim;
-    Object.assign(CFG,{url:u,maquinas:$("cMaq").value,faixa:n($("cFx").value)||5,vazao:n($("cVz").value)||0,capCx:n($("cCx").value)||0,sim:$("cSim").value==="1",simQ:$("cSq").value,simFator:+$("cSf").value});
+    Object.assign(CFG,{url:u,maquinas:$("cMaq").value,faixa:n($("cFx").value)||5,vazao:n($("cVz").value)||0,capCx:n($("cCx").value)||0,sim:$("cSim").value==="1",limPar:Math.max(1,n($("cLp").value)||15),limRef:Math.max(1,n($("cLr").value)||60),simQ:$("cSq").value,simFator:+$("cSf").value});
     salvarCfg();fecharFolha();toast("Ajustes salvos");if(simAntes&&!CFG.sim){simBase=null;if(S){S.ult=Date.now();salvarS()}}if(S&&(simAntes!==CFG.sim||CFG.sim))iniciarGPS();else if(!S)iniciarGPS();sinc();if(!S)telaIni();
   };
   $("cTes").onclick=async()=>{const u=$("cUrl").value.trim();if(!u){$("cMsg").textContent="Cole o endereço do script primeiro.";return}
@@ -367,7 +428,7 @@ $("bCfg").onclick=()=>{
 function toast(t){const d=$("toast");d.textContent=t;d.hidden=false;clearTimeout(d._t);d._t=setTimeout(()=>d.hidden=true,3500)}
 
 /* ---------- início ---------- */
-if(S){telaOp();iniciarGPS();manterTela();toast("Operação retomada")}else{telaIni();iniciarGPS()}
+if(S){redesenharTraj();telaOp();iniciarGPS();manterTela();toast("Operação retomada")}else{telaIni();iniciarGPS()}
 pintaSinc();sinc();
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").then(r=>{r.addEventListener("updatefound",()=>{const w=r.installing;w&&w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller)toast("Nova versão baixada. Ela abre na próxima vez que o app for aberto.")})})}).catch(()=>{});
 /* para testes automatizados */

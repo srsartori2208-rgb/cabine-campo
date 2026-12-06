@@ -1,5 +1,5 @@
 /* Guarda o app no tablet para funcionar sem internet. Troque VERSAO a cada publicação. */
-const VERSAO="cabine-0.2.4";
+const VERSAO="cabine-0.3.0";
 const ARQS=["./","index.html","app.js","dados.js","manifest.webmanifest","vendor/leaflet.js","vendor/leaflet.css","img/sat.jpg","icons/icon-192.png","icons/icon-512.png","icons/icon-512-maskable.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(VERSAO).then(c=>c.addAll(ARQS)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSAO&&k.startsWith("cabine-")).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
