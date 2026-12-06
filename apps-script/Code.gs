@@ -7,10 +7,10 @@ const ABA_LANC = 'Lançamentos';
 const ABA_OCO = 'Ocorrências';
 const PASTA_FOTOS = 'Cabine - fotos';
 
-const COLS_LANC = ['recebido_em','id','sessao','quadra','operacao','maquina','maquina_nome','operador','inicio','fim',
-  'h_trabalho','h_manobra','h_paradas','h_deslocamento','h_maquina','area_ha','calda_l','cargas','caixas','paradas','ocorrencias',
-  'faixa_m','dispositivo','simulado','versao'];
-const COLS_OCO = ['recebido_em','id','sessao','quando','quadra','tipo','operacao','maquina','operador','obs','lat','lng','precisao_m','mapa','foto','dispositivo'];
+const COLS_LANC = ['Recebido em','ID','Sessão','Quadra','Operação','Máquina','Nome da máquina','Operador','Início','Fim',
+  'Horas trabalhando','Horas manobra','Horas paradas','Horas deslocamento','Horas de máquina','Área (ha)','Calda (L)','Cargas','Caixas',
+  'Paradas por motivo','Ocorrências','Faixa (m)','Dispositivo','Simulado','Versão do app'];
+const COLS_OCO = ['Recebido em','ID','Sessão','Quando','Quadra','Tipo','Operação','Máquina','Operador','Observação','Latitude','Longitude','Precisão (m)','Mapa','Foto','Dispositivo'];
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
