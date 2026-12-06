@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14472b">
+<title>Cabine</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+/* Tela de cabine: alto contraste, alvos grandes, legível ao sol, tablet deitado */
+:root{--bg:#0e1511;--pan:#17231c;--btn:#22302a;--ln:#3b5a46;--ink:#f1f5f2;--mut:#a9bfb0;--top:#14472b;--amb:#f59e0b;--red:#dc2626;--grn:#16a34a;--blu:#2563eb}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{min-height:48px;border-radius:12px;border:1px solid var(--ln);background:var(--btn);padding:0 14px;cursor:pointer;font-weight:600}
+button:active{transform:scale(.98)}button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
+input,select{min-height:52px;border-radius:12px;border:1px solid var(--ln);background:var(--bg);padding:8px 12px;width:100%;font-size:18px}
+.pill{display:inline-block;padding:3px 12px;border-radius:99px;font-size:15px;font-weight:700;color:#fff;white-space:nowrap}
+[hidden]{display:none!important}
+.preview,.preview body{height:auto;overflow:auto}.preview #app{height:min(800px,100vh);min-height:600px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* layout principal */
+#app{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,40%);height:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#mapa{position:relative;background:#1d2a22}.leaflet-container{background:#1d2a22}#map{position:absolute;inset:0}
+#painel{display:flex;flex-direction:column;gap:10px;padding:12px;overflow:auto;background:var(--bg)}
+@media (orientation:portrait){#app{grid-template-columns:1fr;grid-template-rows:42% minmax(0,1fr)}}
+.barra{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut)}
+.barra .sp{flex:1}
+.barra button{min-height:44px;font-size:15px}
+.sinc{display:inline-flex;gap:6px;align-items:center}.sinc i{width:10px;height:10px;border-radius:50%;background:var(--mut)}
+.mapbtn{position:absolute;z-index:1000;right:10px;bottom:10px;display:grid;gap:8px}
+.mapbtn button{background:rgba(14,21,17,.85);min-width:52px}
+.tl{background:none;border:0;box-shadow:none;padding:0;font:800 20px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 8px rgba(0,0,0,.7)}.tl::before{display:none}
+.eu,.oc{background:none;border:0}.eu svg,.oc svg{display:block;overflow:visible}
+#toast{position:absolute;z-index:1001;left:50%;top:12px;transform:translateX(-50%);background:rgba(0,0,0,.85);padding:12px 18px;border-radius:14px;font-weight:600;max-width:90%;text-align:center}
+#gpsAviso{position:absolute;z-index:1001;left:10px;top:10px;background:var(--red);padding:8px 14px;border-radius:12px;font-weight:700}
+
+/* tela inicial */
+.tit{font-size:24px;font-weight:800;margin:4px 0}
+.sub{color:var(--mut);font-size:15px;margin:0}
+.grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.esc{min-height:76px;font-size:19px;display:flex;align-items:center;gap:12px;justify-content:flex-start;text-align:left;padding:10px 14px}
+.esc[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.esc b{white-space:nowrap}.esc .dot{width:16px;height:16px;border-radius:5px;flex:none}
+.prim{background:var(--ink);color:var(--bg);border-color:var(--ink);min-height:68px;font-size:21px}
+.lbl{font-size:14px;color:var(--mut);margin:8px 0 6px}
+.erro{color:#fca5a5;font-size:15px;min-height:1em}
+
+/* tela de operação */
+.status{background:var(--pan);border-radius:16px;padding:12px 14px;border-left:8px solid var(--oc,#888)}
+.status .q{font-size:40px;font-weight:800;line-height:1}
+.status .op{font-size:19px;font-weight:700;margin-top:4px}
+.status .ln{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:15px;color:var(--mut)}
+.met{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.met div{background:var(--pan);border-radius:12px;padding:8px 10px}
+.met b{display:block;font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.met span{font-size:13px;color:var(--mut)}
+.acoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.big{min-height:92px;border-radius:16px;font-size:21px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.big.on{background:var(--red);border-color:var(--red)}.big.warn{background:var(--amb);color:#1a1300;border-color:var(--amb)}
+.big.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}#bVoz.on{background:var(--blu);border-color:var(--blu)}
+#bCarga{min-height:64px;font-size:19px}
+
+/* folhas (diálogos) */
+#veu{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+#folha{width:min(760px,100%);max-height:92%;overflow:auto;background:var(--pan);border-radius:22px 22px 0 0;padding:18px 16px max(18px,env(safe-area-inset-bottom))}
+#folha h3{margin:0 0 4px;font-size:24px}#folha p{margin:0 0 12px;color:var(--mut)}
+.cg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cb{min-height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:17px;text-align:center;padding:8px}
+.cb[aria-pressed=true]{background:var(--amb);color:#1a1300;border-color:var(--amb)}
+.cr{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.cr button{min-height:60px;font-size:18px}
+.ct{width:100%;border-collapse:collapse;font-size:18px}.ct td{padding:8px 0;border-bottom:1px solid #2c3d33}.ct td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.ct .s td{font-size:15px;color:var(--mut);padding-left:16px;font-weight:400}
+.cpv{max-width:200px;border-radius:12px;margin-top:8px}
+.hist{font-size:14px;color:var(--mut)}.hist div{padding:8px 0;border-bottom:1px solid #2c3d33}.hist b{color:var(--ink)}
+@media (max-width:700px){.cg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="mapa"><div id="map"></div>
+    <div id="gpsAviso" hidden>Sem sinal de GPS</div>
+    <div id="toast" hidden></div>
+    <div class="mapbtn"><button id="bCentro" aria-label="Centralizar no trator">Centralizar</button></div>
+  </div>
+  <div id="painel">
+    <div class="barra"><span id="bMaq">Cabine</span><span class="sp"></span><span class="sinc" id="sinc"><i></i><span>—</span></span><button id="bCfg">Ajustes</button></div>
+
+    <!-- início do turno -->
+    <section id="telaIni">
+      <div class="tit">Iniciar operação</div>
+      <p class="sub" id="iniQ">A quadra é reconhecida pelo GPS.</p>
+      <div class="lbl">Operador</div>
+      <input id="iOper" placeholder="Nome do operador" autocomplete="name">
+      <div class="lbl">Máquina</div>
+      <div class="grade" id="gMaq"></div>
+      <div class="lbl">Operação</div>
+      <div class="grade" id="gOp"></div>
+      <div class="erro" id="iErr"></div>
+      <button class="prim" id="bIni" style="width:100%;margin-top:6px">Iniciar operação</button>
+      <div class="lbl" style="margin-top:16px">Últimos lançamentos neste tablet</div>
+      <div class="hist" id="hist"></div>
+    </section>
+
+    <!-- operação em andamento -->
+    <section id="telaOp" hidden style="display:flex;flex-direction:column;gap:10px">
+      <div class="status" id="stBox">
+        <div class="q" id="sQ">—</div>
+        <div class="op" id="sOp"></div>
+        <div class="ln"><span class="pill" id="sEst">—</span><span id="sVel"></span><span id="sDesde"></span></div>
+      </div>
+      <div class="acoes">
+        <button class="big" id="bPau"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span>Pausar</span></button>
+        <button class="big warn" id="bOco"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L22 20H2ZM12 9v5M12 17v.5"/></svg><span>Ocorrência</span></button>
+        <button class="big" id="bVoz"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Falar</span></button>
+        <button class="big pri" id="bFim"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg><span>Finalizar</span></button>
+      </div>
+      <button id="bCarga" hidden>Carreta cheia (+1 carga)</button>
+      <div class="met" id="met"></div>
+    </section>
+  </div>
+</div>
+<div id="veu" hidden><div id="folha" role="dialog" aria-modal="true"></div></div>
+<script src="vendor/leaflet.js"></script>
+<script src="dados.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
